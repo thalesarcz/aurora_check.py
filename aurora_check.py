@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Jednorázová kontrola polární záře na YouTube livestreamu (pro GitHub Actions)."""
-import base64
+"""Jednorázová kontrola polární záře na YouTube livestreamu (zdarma, OpenCV)."""
 import os
 import sys
 import time
 
-import anthropic
+import cv2
+import numpy as np
 import requests
 
 VIDEO_ID = "ccTVAhJU5lg"
@@ -16,15 +16,9 @@ THUMB_URLS = [
 STREAM_URL = f"https://www.youtube.com/live/{VIDEO_ID}"
 STATE_FILE = "state/last_alert.txt"
 COOLDOWN = 30 * 60
-MODEL = "claude-haiku-5-5"
 
-PROMPT = (
-    "Toto je snímek z živého webkamerového přenosu noční oblohy. "
-    "Je na něm viditelná polární záře (zelené, růžové či fialové "
-    "světlé pásy, oblouky nebo závoje na obloze)? Nepleť si ji s "
-    "mraky, světly města, měsícem ani odlesky v objektivu. "
-    "Odpověz jen jedním slovem: ANO, NE, nebo NEJISTE."
-)
+MAX_BRIGHTNESS = 90    # nad touto průměrnou jasností je to "den", nekontroluje se
+COLOR_RATIO = 0.03     # podíl zelených/fialových pixelů, od kterého hlásíme záři
 
 
 def get_frame():
@@ -36,6 +30,26 @@ def get_frame():
         except requests.RequestException as e:
             print(f"Chyba stahování {url}: {e}")
     return None
+
+
+def is_aurora(jpeg_bytes):
+    img = cv2.imdecode(np.frombuffer(jpeg_bytes, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        return False
+    sky = img[: int(img.shape[0] * 0.6)]
+    hsv = cv2.cvtColor(sky, cv2.COLOR_BGR2HSV)
+
+    brightness = float(hsv[:, :, 2].mean())
+    print(f"Jas snímku: {brightness:.0f}")
+    if brightness > MAX_BRIGHTNESS:
+        print("Je světlo, nekontroluji.")
+        return False
+
+    green = cv2.inRange(hsv, (40, 60, 60), (90, 255, 255))
+    purple = cv2.inRange(hsv, (125, 50, 60), (165, 255, 255))
+    ratio = (np.count_nonzero(green) + np.count_nonzero(purple)) / green.size
+    print(f"Podíl barev záře: {ratio:.2%}")
+    return ratio > COLOR_RATIO
 
 
 def last_alert_time():
@@ -52,28 +66,11 @@ def main():
     if not frame:
         sys.exit("Snímek se nepodařilo získat.")
 
-    client = anthropic.Anthropic()
-    msg = client.messages.create(
-        model=MODEL,
-        max_tokens=10,
-        messages=[{
-            "role": "user",
-            "content": [
-                {"type": "image", "source": {
-                    "type": "base64", "media_type": "image/jpeg",
-                    "data": base64.standard_b64encode(frame).decode()}},
-                {"type": "text", "text": PROMPT},
-            ],
-        }],
-    )
-    answer = msg.content[0].text.strip().upper()
-    print(f"Claude: {answer}")
-
-    if answer.startswith("ANO") and time.time() - last_alert_time() > COOLDOWN:
+    if is_aurora(frame) and time.time() - last_alert_time() > COOLDOWN:
         requests.post(
             f"https://ntfy.sh/{topic}",
-            data="Na sledovaném streamu je vidět polární záře!".encode("utf-8"),
-            headers={"Title": "Polární záře!", "Priority": "high",
+            data="Na sledovaném streamu je možná vidět polární záře!".encode("utf-8"),
+            headers={"Title": "Polární záře?", "Priority": "high",
                      "Tags": "sparkles", "Click": STREAM_URL},
             timeout=15,
         )
