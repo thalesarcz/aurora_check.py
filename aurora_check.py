@@ -17,8 +17,8 @@ STREAM_URL = f"https://www.youtube.com/live/{VIDEO_ID}"
 STATE_FILE = "state/last_alert.txt"
 COOLDOWN = 30 * 60
 
-MAX_BRIGHTNESS = 160    # nad touto průměrnou jasností je to "den", nekontroluje se
-COLOR_RATIO = 0.03     # podíl zelených/fialových pixelů, od kterého hlásíme záři
+MAX_BRIGHTNESS = 160   # nad touto prumernou jasnosti je to den, nekontroluje se
+COLOR_RATIO = 0.03     # podil zelenych/fialovych pixelu, od ktereho hlasime zari
 
 
 def get_frame():
@@ -28,7 +28,7 @@ def get_frame():
             if r.ok and len(r.content) > 5000:
                 return r.content
         except requests.RequestException as e:
-            print(f"Chyba stahování {url}: {e}")
+            print(f"Chyba stahovani {url}: {e}")
     return None
 
 
@@ -40,15 +40,15 @@ def is_aurora(jpeg_bytes):
     hsv = cv2.cvtColor(sky, cv2.COLOR_BGR2HSV)
 
     brightness = float(hsv[:, :, 2].mean())
-    print(f"Jas snímku: {brightness:.0f}")
+    print(f"Jas snimku: {brightness:.0f}")
     if brightness > MAX_BRIGHTNESS:
-        print("Je světlo, nekontroluji.")
+        print("Je svetlo, nekontroluji.")
         return False
 
     green = cv2.inRange(hsv, (40, 60, 60), (90, 255, 255))
     purple = cv2.inRange(hsv, (125, 50, 60), (165, 255, 255))
     ratio = (np.count_nonzero(green) + np.count_nonzero(purple)) / green.size
-    print(f"Podíl barev záře: {ratio:.2%}")
+    print(f"Podil barev zare: {ratio:.2%}")
     return ratio > COLOR_RATIO
 
 
@@ -64,20 +64,20 @@ def main():
     topic = os.environ["NTFY_TOPIC"]
     frame = get_frame()
     if not frame:
-        sys.exit("Snímek se nepodařilo získat.")
+        sys.exit("Snimek se nepodarilo ziskat.")
 
     if is_aurora(frame) and time.time() - last_alert_time() > COOLDOWN:
         requests.post(
             f"https://ntfy.sh/{topic}",
-            data="Na sledovaném streamu je možná vidět polární záře!".encode("utf-8"),
-            headers={"Title": "Polární záře?", "Priority": "high",
+            data="Na sledovanem streamu je mozna videt polarni zare!".encode("utf-8"),
+            headers={"Title": "Polarni zare?", "Priority": "high",
                      "Tags": "sparkles", "Click": STREAM_URL},
             timeout=15,
         )
         os.makedirs("state", exist_ok=True)
         with open(STATE_FILE, "w") as f:
             f.write(str(time.time()))
-        print("Upozornění odesláno.")
+        print("Upozorneni odeslano.")
 
 
 if __name__ == "__main__":
