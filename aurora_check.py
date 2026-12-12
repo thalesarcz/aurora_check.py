@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Jednorázová kontrola polární záře na YouTube livestreamu (zdarma, OpenCV)."""
+"""Jednorazova kontrola polarni zare na YouTube livestreamu (zdarma, OpenCV)."""
 import os
 import sys
 import time
