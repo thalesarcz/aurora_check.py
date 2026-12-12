@@ -17,7 +17,7 @@ STREAM_URL = f"https://www.youtube.com/live/{VIDEO_ID}"
 STATE_FILE = "state/last_alert.txt"
 COOLDOWN = 30 * 60
 
-MAX_BRIGHTNESS = 90    # nad touto průměrnou jasností je to "den", nekontroluje se
+MAX_BRIGHTNESS = 160    # nad touto průměrnou jasností je to "den", nekontroluje se
 COLOR_RATIO = 0.03     # podíl zelených/fialových pixelů, od kterého hlásíme záři
 
 
