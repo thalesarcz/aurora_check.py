@@ -18,7 +18,7 @@ STATE_FILE = "state/last_alert.txt"
 COOLDOWN = 30 * 60
 
 MAX_BRIGHTNESS = 160   # nad touto prumernou jasnosti je to den, nekontroluje se
-GREEN_RATIO = 0.005    # podil zelenych pixelu, od ktereho posilame upozorneni
+GREEN_RATIO = 0.05    # podil zelenych pixelu, od ktereho posilame upozorneni
 
 
 def get_frame():
