@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Jednorazova kontrola polarni zare na YouTube livestreamu (zdarma, OpenCV)."""
+"""Kontrola polarni zare na YouTube livestreamu (zdarma, OpenCV)."""
 import os
+import subprocess
 import sys
 import time
 
@@ -9,19 +10,42 @@ import numpy as np
 import requests
 
 VIDEO_ID = "ccTVAhJU5lg"
+STREAM_URL = f"https://www.youtube.com/live/{VIDEO_ID}"
 THUMB_URLS = [
     f"https://i.ytimg.com/vi/{VIDEO_ID}/maxresdefault_live.jpg",
     f"https://i.ytimg.com/vi/{VIDEO_ID}/hqdefault_live.jpg",
 ]
-STREAM_URL = f"https://www.youtube.com/live/{VIDEO_ID}"
 STATE_FILE = "state/last_alert.txt"
+FRAME_FILE = "frame.jpg"
 COOLDOWN = 30 * 60
 
-MAX_BRIGHTNESS = 160   # nad touto prumernou jasnosti je to den, nekontroluje se
-GREEN_RATIO = 0.05    # podil zelenych pixelu, od ktereho posilame upozorneni
+MAX_BRIGHTNESS = 160   # nad touto jasnosti je to den, nekontroluje se
+GREEN_RATIO = 0.05     # podil zelenych pixelu, od ktereho posilame upozorneni
 
 
-def get_frame():
+def grab_live_frame():
+    """Opravdovy snimek z zivého videa. Vraci bytes, nebo None."""
+    try:
+        url = subprocess.check_output(
+            ["yt-dlp", "-g", "-f", "best[height<=720]/best", STREAM_URL],
+            text=True, timeout=90, stderr=subprocess.STDOUT,
+        ).strip().splitlines()[-1]
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", url,
+             "-frames:v", "1", "-q:v", "3", FRAME_FILE],
+            check=True, timeout=90,
+        )
+        with open(FRAME_FILE, "rb") as f:
+            data = f.read()
+        return data if len(data) > 5000 else None
+    except subprocess.CalledProcessError as e:
+        print("Zivy snimek selhal:", (e.output or str(e))[-400:])
+    except Exception as e:
+        print(f"Zivy snimek selhal: {e}")
+    return None
+
+
+def grab_thumbnail():
     for url in THUMB_URLS:
         try:
             r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
@@ -61,9 +85,16 @@ def last_alert_time():
 
 def main():
     topic = os.environ["NTFY_TOPIC"]
-    frame = get_frame()
-    if not frame:
-        sys.exit("Snimek se nepodarilo ziskat.")
+
+    frame = grab_live_frame()
+    source = "zivy snimek"
+    if frame is None:
+        print("Pouzivam nahled streamu (zivy snimek se nepodaril).")
+        frame = grab_thumbnail()
+        source = "NAHLED streamu (muze byt stary)"
+    if frame is None:
+        sys.exit("Zadny snimek se nepodarilo ziskat.")
+    print(f"Zdroj snimku: {source}")
 
     ratio = green_ratio(frame)
     if ratio is None or ratio <= GREEN_RATIO:
@@ -78,7 +109,7 @@ def main():
         headers={
             "Filename": "snimek.jpg",
             "Title": "Zelena na obloze!",
-            "Message": f"Zelena barva zabira {ratio:.1%} oblohy. Mozna polarni zare.",
+            "Message": f"Zelena zabira {ratio:.1%} oblohy. Zdroj: {source}.",
             "Priority": "high",
             "Tags": "sparkles",
             "Click": STREAM_URL,
